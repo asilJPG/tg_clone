@@ -40,6 +40,26 @@ jobs:
           submodules: recursive
           path: ${{ env.TBUILD }}\${{ env.REPO_NAME }}
 
+      # Secrets are written to a git-ignored .env, masked, and exported to the
+      # job environment. Values are never echoed.
+      - name: Create .env from secrets.
+        shell: bash
+        env:
+          S_API_ID: ${{ secrets.TDESKTOP_API_ID }}
+          S_API_HASH: ${{ secrets.TDESKTOP_API_HASH }}
+        run: |
+          set +x
+          if [ -z "$S_API_ID" ] || [ -z "$S_API_HASH" ]; then
+            echo "::error::Secrets TDESKTOP_API_ID / TDESKTOP_API_HASH are not set."
+            exit 1
+          fi
+          echo "::add-mask::$S_API_ID"
+          echo "::add-mask::$S_API_HASH"
+          umask 077
+          printf 'TDESKTOP_API_ID=%s\nTDESKTOP_API_HASH=%s\n' "$S_API_ID" "$S_API_HASH" > "$TBUILD/$REPO_NAME/.env"
+          printf 'TDESKTOP_API_ID=%s\nTDESKTOP_API_HASH=%s\n' "$S_API_ID" "$S_API_HASH" >> "$GITHUB_ENV"
+          echo ".env created (values hidden)."
+
       - name: First set up.
         shell: bash
         run: |
@@ -83,26 +103,6 @@ jobs:
         run: |
           set CARGO_INCREMENTAL=0
           %TBUILD%\%REPO_NAME%\Telegram\build\prepare\win.bat skip-release silent
-
-      # Secrets are written to a git-ignored .env, masked, and exported to the
-      # job environment. Values are never echoed.
-      - name: Create .env from secrets.
-        shell: bash
-        env:
-          S_API_ID: ${{ secrets.TDESKTOP_API_ID }}
-          S_API_HASH: ${{ secrets.TDESKTOP_API_HASH }}
-        run: |
-          set +x
-          if [ -z "$S_API_ID" ] || [ -z "$S_API_HASH" ]; then
-            echo "::error::Secrets TDESKTOP_API_ID / TDESKTOP_API_HASH are not set."
-            exit 1
-          fi
-          echo "::add-mask::$S_API_ID"
-          echo "::add-mask::$S_API_HASH"
-          umask 077
-          printf 'TDESKTOP_API_ID=%s\nTDESKTOP_API_HASH=%s\n' "$S_API_ID" "$S_API_HASH" > "$TBUILD/$REPO_NAME/.env"
-          printf 'TDESKTOP_API_ID=%s\nTDESKTOP_API_HASH=%s\n' "$S_API_ID" "$S_API_HASH" >> "$GITHUB_ENV"
-          echo ".env created (values hidden)."
 
       - name: Telegram Desktop build.
         run: |
