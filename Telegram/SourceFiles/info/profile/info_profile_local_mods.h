@@ -4,6 +4,7 @@
 #include <QtCore/QSettings>
 #include <QtCore/QStringList>
 
+#include <map>
 #include <optional>
 #include <set>
 #include <utility>
@@ -49,6 +50,23 @@ inline bool SaveDeleted() {
 	auto settings = QSettings(Path(), QSettings::IniFormat);
 	return settings.value(u"mods/enabled"_q, false).toBool()
 		&& settings.value(u"mods/save_deleted"_q, false).toBool();
+}
+
+inline bool EditHistory() {
+	auto settings = QSettings(Path(), QSettings::IniFormat);
+	return settings.value(u"mods/enabled"_q, false).toBool()
+		&& settings.value(u"mods/edit_history"_q, false).toBool();
+}
+
+// Earlier versions of edited messages, for this run only.
+struct EditVersions {
+	QString current;
+	QStringList previous;
+};
+
+inline EditVersions &EditVersionsFor(quint64 peer, qint64 msg) {
+	static auto result = std::map<std::pair<quint64, qint64>, EditVersions>();
+	return result[{ peer, msg }];
 }
 
 // Messages kept on screen after their deletion, for this run only.

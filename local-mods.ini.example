@@ -3,6 +3,7 @@ enabled=true
 ghost=false
 hide_typing=false
 save_deleted=false
+edit_history=false
 
 [profile]
 username=my_custom_username

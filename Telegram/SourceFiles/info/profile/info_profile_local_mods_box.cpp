@@ -434,6 +434,9 @@ void ModsBox(
 	const auto saveDeleted = toggle(
 		QString::fromUtf8("Сохранять удалённые сообщения"),
 		u"mods/save_deleted"_q);
+	const auto editHistory = toggle(
+		QString::fromUtf8("Показывать прежние версии изменённых сообщений"),
+		u"mods/edit_history"_q);
 
 	const auto field = [&](const QString &placeholder, const QString &value) {
 		return box->addRow(object_ptr<Ui::InputField>(
@@ -533,6 +536,7 @@ void ModsBox(
 		out.setValue(u"mods/ghost"_q, ghost->checked());
 		out.setValue(u"mods/hide_typing"_q, hideTyping->checked());
 		out.setValue(u"mods/save_deleted"_q, saveDeleted->checked());
+		out.setValue(u"mods/edit_history"_q, editHistory->checked());
 		out.setValue(u"profile/username"_q, nick);
 		out.setValue(u"profile/phone"_q, phone->getLastText().trimmed());
 		out.setValue(u"profile/stars"_q, amount);

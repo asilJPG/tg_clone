@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/history_item.h"
 #include "info/profile/info_profile_local_mods_box.h"
+#include "info/profile/info_profile_local_mods.h"
 
 #include "api/api_premium.h"
 #include "api/api_sensitive_content.h"
@@ -2559,6 +2560,25 @@ void HistoryItem::applyEdition(HistoryMessageEdition &&edition) {
 		setServiceText(std::move(serviceText));
 		addToSharedMediaIndex();
 	} else {
+		if (!out() && Info::Profile::LocalMods::EditHistory()) {
+			// Local mods: show earlier versions under the edited text.
+			const auto id = fullId();
+			auto &versions = Info::Profile::LocalMods::EditVersionsFor(
+				id.peer.value,
+				id.msg.bare);
+			const auto was = versions.current.isEmpty()
+				? originalText().text
+				: versions.current;
+			if (!was.isEmpty() && was != updatedText.text) {
+				versions.previous.push_back(was);
+			}
+			versions.current = updatedText.text;
+			const auto label = QString::fromUtf8(
+				"\n\n\xE2\x9C\x8F\xEF\xB8\x8F было: ");
+			for (const auto &old : versions.previous) {
+				updatedText.text += label + old;
+			}
+		}
 		setText(std::move(updatedText));
 		addToSharedMediaIndex();
 	}
