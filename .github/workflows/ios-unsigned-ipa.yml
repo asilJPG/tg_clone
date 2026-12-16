@@ -1,0 +1,131 @@
+# Builds an unsigned Telegram-iOS IPA (with the local mods) and uploads it as an artifact.
+# Sign and install it yourself with Sideloadly or AltStore and your own Apple ID.
+# No certificates or secrets are used: the build is signed ad hoc with throwaway
+# profiles made by .github/ci/make_ci_codesigning.py, and app extensions
+# (share, widgets, notifications, Siri) are left out so a free Apple ID can install it.
+
+name: iOS unsigned IPA
+
+on:
+  push:
+    branches: [ios]
+  workflow_dispatch:
+    inputs:
+      configuration:
+        description: Build configuration (debug builds faster, release runs faster)
+        type: choice
+        options:
+          - debug_arm64
+          - release_arm64
+        default: debug_arm64
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-unsigned-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 355
+    env:
+      CONFIGURATION: ${{ inputs.configuration || 'debug_arm64' }}
+      BUNDLE_ID: org.tgclone.Telegram
+      TEAM_ID: TGCLONE001
+      BAZEL_CACHE: /Users/runner/telegram-bazel-cache
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          submodules: false
+
+      - name: Fetch submodules
+        run: |
+          git submodule init
+          # .gitmodules names tgcalls relative to the repository, which would point at this fork.
+          git config submodule.submodules/TgVoipWebrtc/tgcalls.url https://github.com/TelegramMessenger/tgcalls.git
+          git submodule update --recursive --depth 1 --jobs 8 || git submodule update --recursive --jobs 8
+
+      - name: Free disk space
+        run: |
+          df -h /
+          for xcode in /Applications/Xcode_*; do
+            case "$xcode" in
+              /Applications/Xcode_27*) ;;
+              *) sudo rm -rf "$xcode" ;;
+            esac
+          done
+          xcrun simctl runtime delete all || true
+          sudo rm -rf ~/Library/Android /usr/local/share/dotnet ~/.dotnet /Users/runner/hostedtoolcache || true
+          df -h /
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.1.app
+          xcodebuild -version
+
+      - name: Restore Bazel cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.BAZEL_CACHE }}
+            build-input
+          key: bazel-${{ env.CONFIGURATION }}-${{ github.sha }}
+          restore-keys: |
+            bazel-${{ env.CONFIGURATION }}-
+
+      - name: Prepare configuration and throwaway codesigning
+        run: |
+          mkdir -p "$BAZEL_CACHE/repository"
+          # Own bundle id and team id, so the app never claims to be the official one.
+          # api_id and api_hash are the public ones already in build-system/appstore-configuration.json.
+          jq --arg bundle "$BUNDLE_ID" --arg team "$TEAM_ID" \
+            '.bundle_id = $bundle | .team_id = $team | .is_appstore_build = "false" | .is_internal_build = "false" | .appstore_id = "0" | .premium_iap_product_id = "" | .enable_siri = false | .enable_icloud = false' \
+            build-system/appstore-configuration.json > "$RUNNER_TEMP/ci-configuration.json"
+          python3 -I .github/ci/make_ci_codesigning.py build-system/fake-codesigning "$RUNNER_TEMP/codesigning" "$BUNDLE_ID" "$TEAM_ID"
+          cat > ~/.bazelrc <<EOF
+          build --//Telegram:disableExtensions
+          build --@build_bazel_rules_apple//apple/build_settings:signing_certificate_name=-
+          build --repository_cache=$BAZEL_CACHE/repository
+          EOF
+          cat ~/.bazelrc
+
+      - name: Build
+        timeout-minutes: 320
+        run: |
+          python3 -u build-system/Make/Make.py \
+            --cacheDir="$BAZEL_CACHE" \
+            build \
+            --configurationPath="$RUNNER_TEMP/ci-configuration.json" \
+            --codesigningInformationPath="$RUNNER_TEMP/codesigning" \
+            --buildNumber=${{ github.run_number }} \
+            --configuration="$CONFIGURATION"
+
+      - name: Save Bazel cache
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ env.BAZEL_CACHE }}
+            build-input
+          key: bazel-${{ env.CONFIGURATION }}-${{ github.sha }}
+
+      - name: Make unsigned IPA
+        run: |
+          rm -rf "$RUNNER_TEMP/ipa" && mkdir -p "$RUNNER_TEMP/ipa" dist
+          unzip -q bazel-bin/Telegram/Telegram.ipa -d "$RUNNER_TEMP/ipa"
+          app="$RUNNER_TEMP/ipa/Payload/Telegram.app"
+          rm -rf "$app/PlugIns" "$app/Extensions" "$app/Watch" "$app/_CodeSignature" "$app/embedded.mobileprovision"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/dist/tg_clone-ios-unsigned.ipa" .)
+          ls -lh dist
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: tg_clone-ios-unsigned-${{ github.run_number }}
+          path: dist/tg_clone-ios-unsigned.ipa
+          retention-days: 14
