@@ -7,6 +7,7 @@ import SwiftSignalKit
 private final class LocalModsPanelController: UITableViewController, UITextFieldDelegate {
     private enum Section: Int, CaseIterable {
         case main
+        case privacy
         case profile
         case wallet
         case collection
@@ -57,6 +58,8 @@ private final class LocalModsPanelController: UITableViewController, UITextField
         switch Section(rawValue: section)! {
         case .main:
             return nil
+        case .privacy:
+            return "Приватность"
         case .profile:
             return "Профиль"
         case .wallet:
@@ -72,6 +75,8 @@ private final class LocalModsPanelController: UITableViewController, UITextField
         switch Section(rawValue: section)! {
         case .main:
             return "Всё это видно только на этом телефоне. Сервер и другие люди ничего не видят."
+        case .privacy:
+            return "Режим призрака: вы офлайн, «был(а) в сети» не меняется, не уходят отметки о прочтении, прослушивании голосовых и просмотре сторис. Когда вы отправите сообщение, вы снова видны, пока не закроете приложение. «Скрывать печатает» включается отдельно. Удалённые и изменённые сообщения хранятся только на этом телефоне. Эти переключатели работают сами по себе, без «Моды включены»."
         case .profile:
             return "Изменения сохраняются сразу. Если поле пустое, показывается настоящее значение."
         case .wallet:
@@ -85,6 +90,8 @@ private final class LocalModsPanelController: UITableViewController, UITextField
         switch Section(rawValue: section)! {
         case .main:
             return 1
+        case .privacy:
+            return 4
         case .profile:
             return 3
         case .wallet:
@@ -155,6 +162,17 @@ private final class LocalModsPanelController: UITableViewController, UITextField
         switch Section(rawValue: indexPath.section)! {
         case .main:
             return self.switchCell(title: "Моды включены", isOn: LocalMods.enabled, tag: 1)
+        case .privacy:
+            switch indexPath.row {
+            case 0:
+                return self.switchCell(title: "Режим призрака", isOn: LocalMods.rawGhostMode, tag: 3)
+            case 1:
+                return self.switchCell(title: "Скрывать «печатает»", isOn: LocalMods.rawHideTyping, tag: 4)
+            case 2:
+                return self.switchCell(title: "Сохранять удалённые 🗑", isOn: LocalMods.rawSaveDeleted, tag: 5)
+            default:
+                return self.switchCell(title: "История правок ✏️", isOn: LocalMods.rawEditHistory, tag: 6)
+            }
         case .profile:
             switch indexPath.row {
             case 0:
@@ -196,7 +214,7 @@ private final class LocalModsPanelController: UITableViewController, UITextField
         tableView.deselectRow(at: indexPath, animated: true)
         self.view.endEditing(true)
         switch Section(rawValue: indexPath.section)! {
-        case .main, .profile:
+        case .main, .privacy, .profile:
             break
         case .wallet:
             if indexPath.row == 1 {
@@ -273,6 +291,17 @@ private final class LocalModsPanelController: UITableViewController, UITextField
             }
         } else if toggle.tag == 2 {
             LocalMods.topUpEnabled = toggle.isOn
+        } else {
+            switch toggle.tag {
+            case 3:
+                LocalMods.rawGhostMode = toggle.isOn
+            case 4:
+                LocalMods.rawHideTyping = toggle.isOn
+            case 5:
+                LocalMods.rawSaveDeleted = toggle.isOn
+            default:
+                LocalMods.rawEditHistory = toggle.isOn
+            }
         }
     }
 

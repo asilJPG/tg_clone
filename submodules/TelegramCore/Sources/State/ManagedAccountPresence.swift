@@ -13,10 +13,12 @@ private final class AccountPresenceManagerImpl {
     let isPerformingUpdate = ValuePromise<Bool>(false, ignoreRepeated: true)
     
     private var shouldKeepOnlinePresenceDisposable: Disposable?
+    private var ghostRevealDisposable: Disposable?
     private let currentRequestDisposable = MetaDisposable()
     private var onlineTimer: SignalKitTimer?
     
     private var wasOnline: Bool = false
+    private var sentOnline: Bool = false
     
     init(queue: Queue, shouldKeepOnlinePresence: Signal<Bool, NoError>, network: Network) {
         self.queue = queue
@@ -33,18 +35,42 @@ private final class AccountPresenceManagerImpl {
                 self.updatePresence(value)
             }
         })
+        
+        // Ghost mode: once a message is sent, show the account as online again.
+        self.ghostRevealDisposable = (localModsGhostRevealSignal()
+        |> deliverOn(self.queue)).start(next: { [weak self] _ in
+            guard let `self` = self else {
+                return
+            }
+            if self.wasOnline {
+                self.updatePresence(true)
+            }
+        })
     }
     
     deinit {
         assert(self.queue.isCurrent())
         self.shouldKeepOnlinePresenceDisposable?.dispose()
+        self.ghostRevealDisposable?.dispose()
         self.currentRequestDisposable.dispose()
         self.onlineTimer?.invalidate()
     }
     
-    private func updatePresence(_ isOnline: Bool) {
+    private func updatePresence(_ requestedOnline: Bool) {
+        if !requestedOnline {
+            localModsResetGhost()
+        }
+        // Ghost mode keeps the account offline (and "last seen" unchanged) until a message is sent.
+        // Nothing is sent then: even an "offline" status would move "last seen" to now.
+        if (requestedOnline && LocalMods.ghostHides) || (!requestedOnline && LocalMods.ghostMode && !self.sentOnline) {
+            self.onlineTimer?.invalidate()
+            self.onlineTimer = nil
+            self.currentRequestDisposable.set(nil)
+            self.isPerformingUpdate.set(false)
+            return
+        }
         let request: Signal<Api.Bool, MTRpcError>
-        if isOnline {
+        if requestedOnline {
             let timer = SignalKitTimer(timeout: 30.0, repeat: false, completion: { [weak self] in
                 guard let strongSelf = self else {
                     return
@@ -53,10 +79,12 @@ private final class AccountPresenceManagerImpl {
             }, queue: self.queue)
             self.onlineTimer = timer
             timer.start()
+            self.sentOnline = true
             request = self.network.request(Api.functions.account.updateStatus(offline: .boolFalse))
         } else {
             self.onlineTimer?.invalidate()
             self.onlineTimer = nil
+            self.sentOnline = false
             request = self.network.request(Api.functions.account.updateStatus(offline: .boolTrue))
         }
         self.isPerformingUpdate.set(true)

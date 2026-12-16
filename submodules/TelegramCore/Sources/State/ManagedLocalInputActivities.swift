@@ -147,6 +147,16 @@ private func requestActivity(postbox: Postbox, network: Network, accountPeerId: 
             if peerId == accountPeerId {
                 return .complete()
             }
+            if LocalMods.hideTyping {
+                // "Hide typing" mod: no typing, recording or uploading status is sent (group call speaking still is).
+                var isGroupCallSpeaking = false
+                if let activity = activity, case .speakingInGroupCall = activity {
+                    isGroupCallSpeaking = true
+                }
+                if !isGroupCallSpeaking {
+                    return .complete()
+                }
+            }
             if let channel = peer as? TelegramChannel, case .broadcast = channel.info {
                 if let activity = activity {
                     switch activity {

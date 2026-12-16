@@ -102,6 +102,9 @@ private func pushThreadRead(postbox: Postbox, network: Network, item: PendingThr
         case nil:
             Logger.shared.log("SynchronizePeerReadStates", "\(peerId) thread \(item.threadId): read to \(item.maxId) cannot be sent (the chat is not stored or cannot be named); dropped")
             sent = .single(Void())
+        case .discussion? where LocalMods.ghostHides:
+            // Ghost mode: comments and topics are read on this phone only.
+            sent = .single(Void())
         case let .discussion(inputPeer)?:
             sent = readStateRequestRetryingTransientErrors(network.request(Api.functions.messages.readDiscussion(peer: inputPeer, msgId: Int32(clamping: item.threadId), readMaxId: item.maxId)), describe: { "\(peerId) thread \(item.threadId): messages.readDiscussion(\(item.maxId))" })
             |> map { _ -> Void in

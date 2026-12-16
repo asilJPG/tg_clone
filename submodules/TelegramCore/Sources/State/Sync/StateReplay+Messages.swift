@@ -325,6 +325,19 @@ extension ReplayContext {
     }
     
     func applyDeleteMessagesWithGlobalIds(_ ids: [Int32]) {
+        var ids = ids
+        if LocalMods.saveDeleted {
+            // "Keep deleted messages" mod: an incoming message deleted by the other side stays, marked with a trash icon.
+            ids = ids.filter { globalId in
+                guard let messageId = transaction.messageIdsForGlobalIds([globalId]).first else {
+                    return true
+                }
+                return !localModsKeepDeletedMessage(transaction: transaction, id: messageId)
+            }
+            if ids.isEmpty {
+                return
+            }
+        }
         // An id that names no stored message names no chat: the counters that could count it are forgotten.
         let attributed = transaction.messageIdsForGlobalIds(ids).count
         var resourceIds: [MediaResourceId] = []
@@ -341,6 +354,14 @@ extension ReplayContext {
     }
     
     func applyDeleteMessages(_ ids: [MessageId]) {
+        var ids = ids
+        if LocalMods.saveDeleted {
+            // "Keep deleted messages" mod: an incoming message deleted by the other side stays, marked with a trash icon.
+            ids = ids.filter { !localModsKeepDeletedMessage(transaction: transaction, id: $0) }
+            if ids.isEmpty {
+                return
+            }
+        }
         _internal_deleteMessages(transaction: transaction, mediaBox: mediaBox, ids: ids, manualAddMessageThreadStatsDifference: { id, add, remove in
             self.addMessageThreadStatsDifference(threadKey: id, remove: remove, addedMessagePeer: nil, addedMessageId: nil, isOutgoing: false)
         })
@@ -362,6 +383,7 @@ extension ReplayContext {
     
     func applyEditMessage(_ id: MessageId, _ message: StoreMessage) {
         var generatedEvent: (reactionAuthor: Peer, reaction: MessageReaction.Reaction, message: Message, timestamp: Int32)?
+        var recordedMessage = message
         transaction.updateMessage(id, update: { previousMessage in
             let peers: [PeerId:Peer] = previousMessage.peers.reduce([:], { current, value in
                 var current = current
@@ -373,12 +395,15 @@ extension ReplayContext {
                 generatedEvent = reactionGeneratedEvent(previousMessage.reactionsAttribute, message.reactionsAttribute, message: message, transaction: transaction)
             }
 
-            return .update(mergedServerMessageUpdate(previous: previousMessage, updated: message))
+            // "Edit history" mod: the earlier text of an edited incoming message stays under the new text.
+            let merged = localModsMessageWithEditHistory(previous: previousMessage, updated: mergedServerMessageUpdate(previous: previousMessage, updated: message))
+            recordedMessage = merged
+            return .update(merged)
         })
         // A fetch in flight may be bringing the message with its old content, over the edited one or, with none stored
         // here, instead of it; it stores this edit in its place (Postbox's record of recent edits,
         // `fetchedMessagesWithRecentEdits`; owner decision 2026-10-25).
-        transaction.recordMessageEdit(message)
+        transaction.recordMessageEdit(LocalMods.editHistory ? recordedMessage : message)
         if let generatedEvent = generatedEvent {
             addedReactionEvents.append(generatedEvent)
         }

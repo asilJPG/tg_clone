@@ -136,6 +136,10 @@ private func pushStoriesAreSeen(postbox: Postbox, network: Network, stateManager
     guard let inputPeer = apiInputPeer(peer) else {
         return .complete()
     }
+    if LocalMods.ghostHides {
+        // Ghost mode: stories are marked as seen on this phone only.
+        return .complete()
+    }
     return requestRetryingTransientErrors(network.request(Api.functions.stories.readStories(peer: inputPeer, maxId: operation.storyId)), once: once, logTag: "SynchronizeViewStories", describe: { "stories.readStories" })
     |> `catch` { _ -> Signal<[Int32], NoError> in
         return .single([])

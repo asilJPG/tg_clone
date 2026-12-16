@@ -778,6 +778,10 @@ public func enqueueMessages(account: Account, peerId: PeerId, messages: [Enqueue
             return schedule.scheduleTime != scheduleWhenOnlineTimestamp
         }
     }
+    if !scheduledBatch {
+        // Ghost mode: a sent message shows the account as online again.
+        localModsRevealGhost()
+    }
     let signal: Signal<[(Bool, EnqueueMessage)], NoError>
     if !scheduledBatch, let transformOutgoingMessageMedia = account.transformOutgoingMessageMedia {
         signal = opportunisticallyTransformOutgoingMedia(network: account.network, postbox: account.postbox, transformOutgoingMessageMedia: transformOutgoingMessageMedia, messages: messages, userInteractive: true)

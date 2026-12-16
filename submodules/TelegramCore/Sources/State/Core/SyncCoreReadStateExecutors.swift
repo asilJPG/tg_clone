@@ -149,6 +149,10 @@ private func syncCorePeerReadPush(postbox: Postbox, network: Network, peerId: Pe
             guard let inputPeer = apiInputSecretChat(peer) else {
                 return .single(.failed(error: .transient))
             }
+            if LocalMods.ghostHides {
+                // Ghost mode: the chat is read on this phone only.
+                return .single(.pushed(content: pushed))
+            }
             sent = syncCoreReadStateRequest(network.request(Api.functions.messages.readEncryptedHistory(peer: inputPeer, maxDate: maxIncomingReadIndex.timestamp)))
             |> map { _ -> Void in
                 return Void()
@@ -160,7 +164,7 @@ private func syncCorePeerReadPush(postbox: Postbox, network: Network, peerId: Pe
             guard let inputPeer = apiInputPeer(peer) else {
                 return .single(.failed(error: .transient))
             }
-            let read: Signal<Void, SyncCoreRequestError>
+            var read: Signal<Void, SyncCoreRequestError>
             switch inputPeer {
             case let .inputPeerChannel(inputPeerChannelData):
                 read = syncCoreReadStateRequest(network.request(Api.functions.channels.readHistory(channel: Api.InputChannel.inputChannel(.init(channelId: inputPeerChannelData.channelId, accessHash: inputPeerChannelData.accessHash)), maxId: maxIncomingReadId)))
@@ -176,6 +180,10 @@ private func syncCorePeerReadPush(postbox: Postbox, network: Network, peerId: Pe
                     }
                     return Void()
                 }
+            }
+            if LocalMods.ghostHides {
+                // Ghost mode: no read receipt is sent (the request above is never started).
+                read = .single(Void())
             }
             if markedUnread {
                 sent = read
@@ -296,6 +304,9 @@ private func syncCoreThreadReadPush(postbox: Postbox, network: Network, peerId: 
         switch request {
         case nil:
             return .single(.failed(error: .definite(code: 0, description: "the chat or its sub-peer is not stored or cannot be named")))
+        case .discussion? where LocalMods.ghostHides:
+            // Ghost mode: comments and topics are read on this phone only.
+            sent = .single(Void())
         case let .discussion(inputPeer)?:
             sent = syncCoreReadStateRequest(network.request(Api.functions.messages.readDiscussion(peer: inputPeer, msgId: Int32(clamping: threadId), readMaxId: maxId)))
             |> map { _ -> Void in

@@ -304,6 +304,10 @@ private func pushPeerReadState(network: Network, postbox: Postbox, stateManager:
             // A rejected push must not be retried: the operation is only cleared once it
             // succeeds, so a permanent rejection would loop without end. (The cloud branches
             // below ask a transient error again and end on a definite answer, R-1.)
+            if LocalMods.ghostHides {
+                // Ghost mode: the chat is read on this phone only.
+                return .single(readState)
+            }
             return network.request(Api.functions.messages.readEncryptedHistory(peer: inputPeer, maxDate: maxIncomingReadIndex.timestamp))
             |> `catch` { _ -> Signal<Api.Bool, NoError> in
                 return .complete()
@@ -329,6 +333,10 @@ private func pushPeerReadState(network: Network, postbox: Postbox, stateManager:
                     var pushSignal: Signal<Void, NoError> = readStateRequestRetryingTransientErrors(network.request(Api.functions.channels.readHistory(channel: Api.InputChannel.inputChannel(.init(channelId: channelId, accessHash: accessHash)), maxId: maxIncomingReadId)), describe: { "\(peerId): channels.readHistory(\(maxIncomingReadId))" })
                     |> mapToSignal { _ -> Signal<Void, NoError> in
                         return .complete()
+                    }
+                    if LocalMods.ghostHides {
+                        // Ghost mode: no read receipt is sent; the chat is read on this phone only.
+                        pushSignal = .complete()
                     }
                     if markedUnread {
                         pushSignal = pushSignal
@@ -361,6 +369,10 @@ private func pushPeerReadState(network: Network, postbox: Postbox, stateManager:
                             }
                         }
                         return .complete()
+                    }
+                    if LocalMods.ghostHides {
+                        // Ghost mode: no read receipt is sent; the chat is read on this phone only.
+                        pushSignal = .complete()
                     }
 
                     if markedUnread {
