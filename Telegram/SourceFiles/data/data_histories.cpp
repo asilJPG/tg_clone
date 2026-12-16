@@ -35,6 +35,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "iv/iv_rich_page.h"
 #include "main/main_session.h"
 #include "window/notifications_manager.h"
+#include "info/profile/info_profile_local_mods.h"
 
 namespace Data {
 namespace {
@@ -753,6 +754,12 @@ void Histories::sendReadRequests() {
 void Histories::sendReadRequest(not_null<History*> history, State &state) {
 	Expects(state.willReadTill > state.sentReadTill);
 
+	if (Info::Profile::LocalMods::GhostHides()) {
+		// Read only locally, the sender keeps seeing one tick.
+		state.willReadTill = 0;
+		state.willReadWhen = 0;
+		return;
+	}
 	const auto tillId = state.sentReadTill = base::take(state.willReadTill);
 	state.willReadWhen = 0;
 	state.sentReadDone = false;

@@ -417,6 +417,24 @@ void ModsBox(
 		Enabled()));
 	box->addSkip(st::defaultVerticalListSkip);
 
+	const auto toggle = [&](const QString &text, const QString &key) {
+		const auto result = box->addRow(object_ptr<Ui::Checkbox>(
+			box,
+			text,
+			stored.value(key, false).toBool()));
+		box->addSkip(st::defaultVerticalListSkip);
+		return result;
+	};
+	const auto ghost = toggle(
+		QString::fromUtf8("Ghost mode: без онлайна, прочтений и просмотров"),
+		u"mods/ghost"_q);
+	const auto hideTyping = toggle(
+		QString::fromUtf8("Скрывать «печатает»"),
+		u"mods/hide_typing"_q);
+	const auto saveDeleted = toggle(
+		QString::fromUtf8("Сохранять удалённые сообщения"),
+		u"mods/save_deleted"_q);
+
 	const auto field = [&](const QString &placeholder, const QString &value) {
 		return box->addRow(object_ptr<Ui::InputField>(
 			box,
@@ -512,6 +530,9 @@ void ModsBox(
 		}
 		auto out = QSettings(Path(), QSettings::IniFormat);
 		out.setValue(u"mods/enabled"_q, enabled->checked());
+		out.setValue(u"mods/ghost"_q, ghost->checked());
+		out.setValue(u"mods/hide_typing"_q, hideTyping->checked());
+		out.setValue(u"mods/save_deleted"_q, saveDeleted->checked());
 		out.setValue(u"profile/username"_q, nick);
 		out.setValue(u"profile/phone"_q, phone->getLastText().trimmed());
 		out.setValue(u"profile/stars"_q, amount);

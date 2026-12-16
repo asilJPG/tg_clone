@@ -119,6 +119,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_controller.h"
 #include "window/window_lock_widgets.h"
 #include "window/window_session_controller.h"
+#include "info/profile/info_profile_local_mods.h"
 
 namespace {
 
@@ -1527,6 +1528,12 @@ void ApiWrap::migrateFail(not_null<PeerData*> peer, const QString &error) {
 
 void ApiWrap::markContentsRead(
 		const base::flat_set<not_null<HistoryItem*>> &items) {
+	if (Info::Profile::LocalMods::GhostHides()) {
+		for (const auto &item : items) {
+			item->markContentsRead(true);
+		}
+		return;
+	}
 	auto markedIds = QVector<MTPint>();
 	auto channelMarkedIds = base::flat_map<
 		not_null<ChannelData*>,
@@ -1559,6 +1566,8 @@ void ApiWrap::markContentsRead(
 
 void ApiWrap::markContentsRead(not_null<HistoryItem*> item) {
 	if (!item->markContentsRead(true) || !item->isRegular()) {
+		return;
+	} else if (Info::Profile::LocalMods::GhostHides()) {
 		return;
 	}
 	const auto ids = MTP_vector<MTPint>(1, MTP_int(item->id));
@@ -4047,6 +4056,14 @@ mtpRequestId ApiWrap::requestGlobalMedia(
 }
 
 void ApiWrap::sendAction(const SendAction &action) {
+	if (Info::Profile::LocalMods::GhostMode()
+		&& !action.options.scheduled
+		&& !action.options.shortcutId
+		&& !Info::Profile::LocalMods::GhostRevealed()) {
+		// You replied, so you are shown online again until you go offline.
+		Info::Profile::LocalMods::GhostRevealed() = true;
+		_session->updates().updateOnline();
+	}
 	if (!action.options.scheduled
 		&& !action.options.shortcutId
 		&& !action.replaceMediaOf) {

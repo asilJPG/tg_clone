@@ -5,6 +5,8 @@
 #include <QtCore/QStringList>
 
 #include <optional>
+#include <set>
+#include <utility>
 #include <vector>
 
 namespace Info::Profile::LocalMods {
@@ -16,6 +18,52 @@ inline QString Path() {
 inline bool Enabled() {
 	auto settings = QSettings(Path(), QSettings::IniFormat);
 	return settings.value(u"mods/enabled"_q, false).toBool();
+}
+
+inline bool GhostMode() {
+	auto settings = QSettings(Path(), QSettings::IniFormat);
+	return settings.value(u"mods/enabled"_q, false).toBool()
+		&& settings.value(u"mods/ghost"_q, false).toBool();
+}
+
+// Set after you send a message: from then on you are shown online
+// normally, until the client goes offline again.
+inline bool &GhostRevealed() {
+	static auto revealed = false;
+	return revealed;
+}
+
+// True when ghost mode should hide this kind of activity right now.
+inline bool GhostHides() {
+	return GhostMode() && !GhostRevealed();
+}
+
+// Separate from ghost mode, off by default.
+inline bool HideTyping() {
+	auto settings = QSettings(Path(), QSettings::IniFormat);
+	return settings.value(u"mods/enabled"_q, false).toBool()
+		&& settings.value(u"mods/hide_typing"_q, false).toBool();
+}
+
+inline bool SaveDeleted() {
+	auto settings = QSettings(Path(), QSettings::IniFormat);
+	return settings.value(u"mods/enabled"_q, false).toBool()
+		&& settings.value(u"mods/save_deleted"_q, false).toBool();
+}
+
+// Messages kept on screen after their deletion, for this run only.
+inline std::set<std::pair<quint64, qint64>> &DeletedMessages() {
+	static auto result = std::set<std::pair<quint64, qint64>>();
+	return result;
+}
+
+inline void MarkDeleted(quint64 peer, qint64 msg) {
+	DeletedMessages().emplace(peer, msg);
+}
+
+inline bool IsDeleted(quint64 peer, qint64 msg) {
+	const auto &list = DeletedMessages();
+	return !list.empty() && list.contains({ peer, msg });
 }
 
 inline QStringList Gifts() {

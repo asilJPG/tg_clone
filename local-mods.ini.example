@@ -4,3 +4,6 @@ enabled=true
 [profile]
 username=my_custom_username
 stars=999999999
+ghost=false
+hide_typing=false
+save_deleted=false

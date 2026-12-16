@@ -96,6 +96,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "wallet/wallet_session.h"
 #include "wallet/wallet_transfer_messages.h"
 #include "window/notifications_manager.h"
+#include "info/profile/info_profile_local_mods.h"
 
 #include <QtCore/QMimeData>
 
@@ -3456,6 +3457,9 @@ void Session::processMessagesDeleted(
 	for (const auto &messageId : data) {
 		const auto i = list ? list->find(messageId.v) : Messages::iterator();
 		if (list && i != list->end()) {
+			if (keepDeletedMessage(i->second)) {
+				continue;
+			}
 			const auto history = i->second->history();
 			history->rememberDeletedMessage(messageId.v);
 			toDestroy.push_back(i->second);
@@ -3477,12 +3481,25 @@ void Session::processMessagesDeleted(
 	}
 }
 
+bool Session::keepDeletedMessage(not_null<HistoryItem*> item) {
+	if (!Info::Profile::LocalMods::SaveDeleted() || !item->isRegular()) {
+		return false;
+	}
+	const auto id = item->fullId();
+	Info::Profile::LocalMods::MarkDeleted(id.peer.value, id.msg.bare);
+	requestItemViewRefresh(item);
+	return true;
+}
+
 void Session::processNonChannelMessagesDeleted(const QVector<MTPint> &data) {
 	Tgw::ClearNonChannelStorage(_session, data);
 	auto toDestroy = std::vector<not_null<HistoryItem*>>();
 	auto historiesToCheck = base::flat_set<not_null<History*>>();
 	for (const auto &messageId : data) {
 		if (const auto item = nonChannelMessage(messageId.v)) {
+			if (keepDeletedMessage(item)) {
+				continue;
+			}
 			const auto history = item->history();
 			toDestroy.push_back(item);
 			historiesToCheck.emplace(history);

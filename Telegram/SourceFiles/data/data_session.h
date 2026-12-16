@@ -609,6 +609,8 @@ public:
 		ChannelData *channel,
 		const MTPmessages_Messages &data);
 	void processNonChannelMessagesDeleted(const QVector<MTPint> &data);
+	// Local mods: keeps a deleted message on screen with a mark.
+	[[nodiscard]] bool keepDeletedMessage(not_null<HistoryItem*> item);
 	void processMessagesDeleted(
 		PeerId peerId,
 		const QVector<MTPint> &data);

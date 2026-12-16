@@ -65,6 +65,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_account.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
+#include "info/profile/info_profile_local_mods.h"
 #include "mtproto/mtp_instance.h"
 #include "mtproto/mtproto_config.h"
 #include "mtproto/mtproto_dc_options.h"
@@ -1103,8 +1104,18 @@ void Updates::updateOnline(crl::time lastNonIdleTime, bool gotOtherOffline) {
 			Assert(updateIn >= 0);
 		}
 	}
+	// Local mods, ghost mode: stay offline until you send a message.
+	const auto ghost = Info::Profile::LocalMods::GhostMode();
+	if (ghost) {
+		auto &revealed = Info::Profile::LocalMods::GhostRevealed();
+		if (!isOnline) {
+			revealed = false;
+		}
+		isOnline = isOnline && revealed;
+	}
 	auto ms = crl::now();
 	if (isOnline != _lastWasOnline
+		|| (ghost && !isOnline && !_lastSetOnline)
 		|| (isOnline && _lastSetOnline + config.onlineUpdatePeriod <= ms)
 		|| (isOnline && gotOtherOffline)) {
 		api().request(base::take(_onlineRequest)).cancel();
